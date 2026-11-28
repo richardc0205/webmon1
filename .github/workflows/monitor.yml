@@ -1,5 +1,5 @@
 YAML
-name: Web Monitor 1
+name: Monitor GoPower Z0277
 
 on:
   schedule:
