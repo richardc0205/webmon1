@@ -1,22 +1,13 @@
 import os
 import sys
 import requests
-from bs4 import BeautifulSoup
+from playwright.sync_api import sync_playwright
 
 TARGET_URL = os.environ.get("TARGET_URL", "https://www.gopower.tw/goodsview.php?g_id=Z0277").strip()
 SOLD_OUT_TEXT = os.environ.get("SOLD_OUT_TEXT", "售完").strip()
 IN_STOCK_TEXT = os.environ.get("IN_STOCK_TEXT", "兌換").strip()
 BOT_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
 CHAT_ID = os.environ.get("TELEGRAM_CHAT_ID", "").strip()
-
-HEADERS = {
-    "User-Agent": (
-        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
-        "AppleWebKit/537.36 (KHTML, like Gecko) "
-        "Chrome/124.0.0.0 Safari/537.36"
-    ),
-    "Accept-Language": "zh-TW,zh;q=0.9,en-US;q=0.8,en;q=0.7",
-}
 
 
 def send_telegram(message: str) -> None:
@@ -36,18 +27,31 @@ def send_telegram(message: str) -> None:
     resp.raise_for_status()
 
 
+def fetch_rendered_text(url: str) -> str:
+    with sync_playwright() as p:
+        browser = p.chromium.launch(headless=True)
+        context = browser.new_context(
+            user_agent=(
+                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+                "AppleWebKit/537.36 (KHTML, like Gecko) "
+                "Chrome/124.0.0.0 Safari/537.36"
+            ),
+            locale="zh-TW",
+        )
+        page = context.new_page()
+        page.goto(url, wait_until="networkidle", timeout=30000)
+        page.wait_for_timeout(3000)
+        text = page.inner_text("body")
+        browser.close()
+    return " ".join(text.split())
+
+
 def main() -> None:
     if not TARGET_URL:
         print("缺少 TARGET_URL 環境變數", file=sys.stderr)
         sys.exit(1)
 
-    resp = requests.get(TARGET_URL, headers=HEADERS, timeout=20)
-    resp.encoding = resp.apparent_encoding or "utf-8"
-    print(f"HTTP Status: {resp.status_code}")
-    resp.raise_for_status()
-
-    soup = BeautifulSoup(resp.text, "html.parser")
-    page_text = " ".join(soup.get_text().split())
+    page_text = fetch_rendered_text(TARGET_URL)
 
     has_sold_out = SOLD_OUT_TEXT in page_text if SOLD_OUT_TEXT else False
     has_in_stock = IN_STOCK_TEXT in page_text if IN_STOCK_TEXT else False
@@ -55,7 +59,8 @@ def main() -> None:
     print(f"包含缺貨字樣 [{SOLD_OUT_TEXT}]: {has_sold_out}")
     print(f"包含可兌換字樣 [{IN_STOCK_TEXT}]: {has_in_stock}")
 
-    is_restocked = has_in_stock or (SOLD_OUT_TEXT and not has_sold_out)
+    # 需同時滿足：看到可兌換字樣，且缺貨字樣不再出現
+    is_restocked = has_in_stock and (not has_sold_out if SOLD_OUT_TEXT else True)
 
     if is_restocked:
         msg = (
