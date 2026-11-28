@@ -3,8 +3,8 @@ name: Monitor GoPower Z0277
 
 on:
   schedule:
-    - cron: "*/15 * * * *" # 每 15 分鐘執行一次 (UTC)
-  workflow_dispatch: # 允許在網頁上立刻手動執行測試
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
 
 jobs:
   check-stock:
