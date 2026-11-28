@@ -1,0 +1,33 @@
+YAML
+name: Web Monitor 1
+
+on:
+  schedule:
+    - cron: "*/15 * * * *" # 每 15 分鐘執行一次 (UTC)
+  workflow_dispatch: # 允許在網頁上立刻手動執行測試
+
+jobs:
+  check-stock:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: pip install requests beautifulsoup4
+
+      - name: Run stock check script
+        env:
+          TARGET_URL: ${{ secrets.TARGET_URL }}
+          SOLD_OUT_TEXT: ${{ secrets.SOLD_OUT_TEXT }}
+          IN_STOCK_TEXT: ${{ secrets.IN_STOCK_TEXT }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: python check.py
