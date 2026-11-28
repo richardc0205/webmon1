@@ -27,7 +27,7 @@ def send_telegram(message: str) -> None:
     resp.raise_for_status()
 
 
-def fetch_rendered_text(url: str) -> str:
+def fetch_page_info(url: str) -> tuple[str, str]:
     with sync_playwright() as p:
         browser = p.chromium.launch(headless=True)
         context = browser.new_context(
@@ -39,11 +39,12 @@ def fetch_rendered_text(url: str) -> str:
             locale="zh-TW",
         )
         page = context.new_page()
-        page.goto(url, wait_until="networkidle", timeout=30000)
-        page.wait_for_timeout(3000)
+        page.goto(url, wait_until="domcontentloaded", timeout=30000)
+        page.wait_for_timeout(6000)
+        title = page.title()
         text = page.inner_text("body")
         browser.close()
-    return " ".join(text.split())
+    return title, " ".join(text.split())
 
 
 def main() -> None:
@@ -51,7 +52,10 @@ def main() -> None:
         print("缺少 TARGET_URL 環境變數", file=sys.stderr)
         sys.exit(1)
 
-    page_text = fetch_rendered_text(TARGET_URL)
+    title, page_text = fetch_page_info(TARGET_URL)
+    print(f"Page Title: {title}")
+    print(f"Page Text Length: {len(page_text)}")
+    print(f"Page Text Preview (first 300 chars): {page_text[:300]}")
 
     has_sold_out = SOLD_OUT_TEXT in page_text if SOLD_OUT_TEXT else False
     has_in_stock = IN_STOCK_TEXT in page_text if IN_STOCK_TEXT else False
@@ -59,20 +63,20 @@ def main() -> None:
     print(f"包含缺貨字樣 [{SOLD_OUT_TEXT}]: {has_sold_out}")
     print(f"包含可兌換字樣 [{IN_STOCK_TEXT}]: {has_in_stock}")
 
-    # 需同時滿足：看到可兌換字樣，且缺貨字樣不再出現
-    is_restocked = has_in_stock and (not has_sold_out if SOLD_OUT_TEXT else True)
+    if len(page_text) < 50:
+        print("頁面文字過少，疑似未載入完成或被阻擋，不發送通知。")
+        return
 
-    if is_restocked:
+    if SOLD_OUT_TEXT and not has_sold_out:
         msg = (
-            f"🔔 GoPower Z0277 疑似補貨可兌換！\n"
+            f"🔔 GoPower Z0277 缺貨字樣「{SOLD_OUT_TEXT}」已消失，疑似補貨！\n"
             f"「{IN_STOCK_TEXT}」出現：{has_in_stock}\n"
-            f"「{SOLD_OUT_TEXT}」仍存在：{has_sold_out}\n"
             f"網址：{TARGET_URL}"
         )
         send_telegram(msg)
         print("已發送補貨通知。")
     else:
-        print("目前仍為售完狀態，不發送通知。")
+        print("目前仍偵測到缺貨字樣或尚未符合消失條件，不發送通知。")
 
 
 if __name__ == "__main__":
