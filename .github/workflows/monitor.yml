@@ -2,7 +2,7 @@ name: Monitor GoPower Z0277
 
 on:
   schedule:
-    - cron: "2,17,32,47 * * * *"
+    - cron: "*/15 * * * *"
   workflow_dispatch:
 
 jobs:
